@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<project>
+	<haxedef name="extension-macro" />
+	<section if="ios">
+		<dependency name="Foundation.framework" />
+		<dependency name="UIKit.framework" />
+		<dependency name="UserNotifications.framework" />
+	</section>
+</project>

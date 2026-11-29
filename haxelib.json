@@ -1,0 +1,12 @@
+{
+	"name": "extension-macro",
+	"url": "https://github.com/MultiSliceCrew/extension-macro",
+	"license": "MIT",
+	"tags": ["macro", "objective-c", "ios", "macos", "apple", "native", "extension", "lime", "cpp"],
+	"description": "Haxe macros that turn inline Objective-C into native iOS and macOS game features for Haxe/Lime.",
+	"version": "1.0.0",
+	"releasenote": "Objective-C build macro, native event queue and Apple modules.",
+	"classPath": "source",
+	"contributors": ["Brenninho123"],
+	"dependencies": {}
+}
