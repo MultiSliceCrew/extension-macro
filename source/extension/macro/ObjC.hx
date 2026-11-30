@@ -27,6 +27,8 @@ class ObjC
 
   static final FRAMEWORK_META:String = ':objc.framework';
 
+  static final MAIN_META:String = ':objc.main';
+
   public static function platform():Null<String>
   {
     if (!Context.defined('cpp')) return null;
@@ -105,7 +107,13 @@ class ObjC
           }
 
           final returnKind:String = kindOf(func.ret, field.pos, true);
-          final code:Null<String> = generate ? pickCode(field.meta, target) : null;
+          var code:Null<String> = generate ? pickCode(field.meta, target) : null;
+
+          if (code != null && hasMeta(field.meta, MAIN_META))
+          {
+            if (returnKind != 'Void') Context.error('@:objc.main only works on Void functions', field.pos);
+            code = '  em_on_main(^{\n' + code + '\n  });';
+          }
 
           if (code == null)
           {
@@ -136,6 +144,27 @@ class ObjC
               callArgs.push('em_ns_' + arg.name);
               cppArgs.push('em_hx_cstr({' + i + '})');
             }
+            else if (kind == 'Json')
+            {
+              implArgs.push('id ' + arg.name);
+              conversions.push('    id em_js_' + arg.name + ' = em_json_parse(' + arg.name + ');');
+              callArgs.push('em_js_' + arg.name);
+              cppArgs.push('em_hx_cstr({' + i + '})');
+              haxeArgs[haxeArgs.length - 1] = macro haxe.Json.stringify($i{arg.name});
+            }
+            else if (kind == 'Callback' || kind == 'Callback0')
+            {
+              final withValue:Bool = kind == 'Callback';
+              implArgs.push(withValue ? 'void (^' + arg.name + ')(NSString *)' : 'void (^' + arg.name + ')(void)');
+              conversions.push('    NSString *em_cbn_' + arg.name + ' = ' + arg.name + ' == NULL ? @"" : [NSString stringWithUTF8String:' + arg.name + '];');
+              if (withValue)
+                conversions.push('    void (^em_cb_' + arg.name + ')(NSString *) = ^(NSString *value) { if (em_cbn_' + arg.name + '.length > 0) em_emit_ns(em_cbn_' + arg.name + ', value == nil ? @"" : value); };');
+              else
+                conversions.push('    void (^em_cb_' + arg.name + ')(void) = ^{ if (em_cbn_' + arg.name + '.length > 0) em_emit_ns(em_cbn_' + arg.name + ', @""); };');
+              callArgs.push('em_cb_' + arg.name);
+              cppArgs.push('em_hx_cstr({' + i + '})');
+              haxeArgs[haxeArgs.length - 1] = withValue ? macro extension.macro.Events.callback($i{arg.name}) : macro extension.macro.Events.callback0($i{arg.name});
+            }
             else
             {
               implArgs.push(cType(kind, false) + ' ' + arg.name);
@@ -145,7 +174,7 @@ class ObjC
           }
 
           final cReturn:String = cType(returnKind, true);
-          final implReturn:String = returnKind == 'String' ? 'NSString *' : cReturn;
+          final implReturn:String = returnKind == 'String' ? 'NSString *' : (returnKind == 'Json' ? 'id ' : cReturn);
           final signature:String = cReturn + ' ' + symbol + '(' + (cArgs.length == 0 ? 'void' : cArgs.join(', ')) + ')';
           final call:String = symbol + '_impl(' + callArgs.join(', ') + ')';
 
@@ -166,6 +195,8 @@ class ObjC
               body.push('    ' + call + ';');
             case 'String':
               body.push('    return em_cstr(' + call + ');');
+            case 'Json':
+              body.push('    return em_json_string(' + call + ');');
             default:
               body.push('    return ' + call + ';');
           }
@@ -176,9 +207,18 @@ class ObjC
           declarations.push('extern "C" ' + signature + ';');
 
           var cppCall:String = symbol + '(' + cppArgs.join(', ') + ')';
-          if (returnKind == 'String') cppCall = 'em_hx_take(' + cppCall + ')';
+          if (returnKind == 'String' || returnKind == 'Json') cppCall = 'em_hx_take(' + cppCall + ')';
           final callExpr:Expr = {expr: ECall(macro untyped __cpp__, [macro $v{cppCall}].concat(haxeArgs)), pos: field.pos};
-          func.expr = returnKind == 'Void' ? macro $callExpr : macro return $callExpr;
+          func.expr = switch (returnKind)
+          {
+            case 'Void': macro $callExpr;
+            case 'Json': macro
+              {
+                final em_raw:Null<String> = $callExpr;
+                return em_raw == null || em_raw.length == 0 ? null : haxe.Json.parse(em_raw);
+              };
+            default: macro return $callExpr;
+          };
 
         default:
           if (hasObjCMeta(field.meta)) Context.error('Only functions can use Objective-C metadata', field.pos);
@@ -234,6 +274,16 @@ class ObjC
       + 'static inline ::String em_hx_take(char *value) { if (value == 0) return ::String(); ::String result = ::String::create(value); free(value); return result; }\n';
   }
 
+  static function hasMeta(meta:Null<Metadata>, name:String):Bool
+  {
+    if (meta == null) return false;
+    for (entry in meta)
+    {
+      if (entry.name == name) return true;
+    }
+    return false;
+  }
+
   static function hasObjCMeta(meta:Null<Metadata>):Bool
   {
     if (meta == null) return false;
@@ -284,17 +334,35 @@ class ObjC
     return result;
   }
 
+  static final CALLBACK:EReg = ~/^\(?(?:[A-Za-z_][A-Za-z0-9_]*:)?(?:StdTypes\.)?String\)?->(?:StdTypes\.)?Void$/;
+
+  static final CALLBACK0:EReg = ~/^(?:\(\)|(?:StdTypes\.)?Void)->(?:StdTypes\.)?Void$/;
+
   static function kindOf(type:ComplexType, pos:Position, allowVoid:Bool):String
   {
+    switch (type)
+    {
+      case TAnonymous(_): return 'Json';
+      case TFunction(_, _) | TNamed(_, TFunction(_, _)):
+        if (allowVoid) Context.error('Objective-C functions cannot return callbacks', pos);
+      default:
+    }
+
     final name:String = ComplexTypeTools.toString(type);
+    final compact:String = name.replace(' ', '');
+    if (!allowVoid && CALLBACK.match(compact)) return 'Callback';
+    if (!allowVoid && CALLBACK0.match(compact)) return 'Callback0';
+    if (compact.startsWith('Array<') || compact.startsWith('Null<Array<') || compact.startsWith('haxe.DynamicAccess<') || compact.startsWith('DynamicAccess<')) return 'Json';
+
     return switch (name)
     {
+      case 'Dynamic' | 'Any' | 'Null<Dynamic>': 'Json';
       case 'Int' | 'StdTypes.Int': 'Int';
       case 'Float' | 'StdTypes.Float': 'Float';
       case 'Bool' | 'StdTypes.Bool': 'Bool';
       case 'String' | 'Null<String>': 'String';
       case 'Void' | 'StdTypes.Void' if (allowVoid): 'Void';
-      default: Context.error('Unsupported Objective-C type "$name", use Int, Float, Bool, String or Void', pos);
+      default: Context.error('Unsupported Objective-C type "$name", use Int, Float, Bool, String, Void, Array, Dynamic, an anonymous structure, String->Void or Void->Void', pos);
     }
   }
 
@@ -305,7 +373,8 @@ class ObjC
       case 'Int': 'int';
       case 'Float': 'double';
       case 'Bool': 'bool';
-      case 'String': isReturn ? 'char *' : 'const char *';
+      case 'String' | 'Json': isReturn ? 'char *' : 'const char *';
+      case 'Callback' | 'Callback0': 'const char *';
       default: 'void';
     }
   }
@@ -317,7 +386,7 @@ class ObjC
       case 'Int': macro return 0;
       case 'Float': macro return 0.0;
       case 'Bool': macro return false;
-      case 'String': macro return null;
+      case 'String' | 'Json': macro return null;
       default: macro {};
     }
   }

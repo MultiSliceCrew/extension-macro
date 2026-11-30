@@ -6,6 +6,10 @@ class Events
 
   static var hooked:Bool = false;
 
+  static var retrying:Bool = false;
+
+  static var nextCallback:Int = 0;
+
   public static function on(name:String, listener:String->Void):Void
   {
     hook();
@@ -29,6 +33,11 @@ class Events
     on(name, wrapper);
   }
 
+  public static function onJson(name:String, listener:Dynamic->Void):Void
+  {
+    on(name, payload -> listener(parse(payload)));
+  }
+
   public static function off(name:String, ?listener:String->Void):Void
   {
     if (listener == null)
@@ -40,6 +49,25 @@ class Events
     if (list == null) return;
     list.remove(listener);
     if (list.length == 0) listeners.remove(name);
+  }
+
+  public static function has(name:String):Bool
+  {
+    return listeners.exists(name);
+  }
+
+  public static function callback(listener:Null<String->Void>):String
+  {
+    if (listener == null) return '';
+    final name:String = 'em.callback:' + (nextCallback++);
+    once(name, listener);
+    return name;
+  }
+
+  public static function callback0(listener:Null<Void->Void>):String
+  {
+    if (listener == null) return '';
+    return callback(_ -> listener());
   }
 
   public static function dispatch(name:String, payload:String):Void
@@ -62,12 +90,37 @@ class Events
     }
   }
 
+  public static function parse(payload:Null<String>):Dynamic
+  {
+    if (payload == null || payload.length == 0) return null;
+    try
+    {
+      return haxe.Json.parse(payload);
+    }
+    catch (e:Dynamic)
+    {
+      return payload;
+    }
+  }
+
   static function hook():Void
   {
     if (hooked) return;
     #if lime
     final app:Null<lime.app.Application> = lime.app.Application.current;
-    if (app == null) return;
+    if (app == null)
+    {
+      if (!retrying)
+      {
+        retrying = true;
+        haxe.Timer.delay(() ->
+        {
+          retrying = false;
+          hook();
+        }, 16);
+      }
+      return;
+    }
     app.onUpdate.add(_ -> poll());
     hooked = true;
     #end
