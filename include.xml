@@ -5,5 +5,6 @@
 		<dependency name="Foundation.framework" />
 		<dependency name="UIKit.framework" />
 		<dependency name="UserNotifications.framework" />
+		<dependency name="GameController.framework" />
 	</section>
 </project>

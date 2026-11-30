@@ -1,7 +1,12 @@
 package extension.macro.apple;
 
 @:build(extension.macro.ObjC.build())
-@:objc.import('<sys/sysctl.h>')
+@:objc.import('<sys/sysctl.h>', '<mach/mach.h>', '<GameController/GameController.h>')
+@:objc.code('#if TARGET_OS_IPHONE
+#include <os/proc.h>
+#endif
+')
+@:objc.framework('GameController')
 @:objc.code('
 static NSString *em_device_sysctl(const char *key)
 {
@@ -52,6 +57,31 @@ class Device
 
   @:objc('return (double)[NSProcessInfo processInfo].physicalMemory / 1048576.0;')
   public static function memoryMB():Float;
+
+  @:objc('
+  task_vm_info_data_t info;
+  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS) return (double)info.phys_footprint;
+  struct task_basic_info basic;
+  mach_msg_type_number_t basicCount = TASK_BASIC_INFO_COUNT;
+  if (task_info(mach_task_self(), TASK_BASIC_INFO, (task_info_t)&basic, &basicCount) == KERN_SUCCESS) return (double)basic.resident_size;
+  return 0;
+  ')
+  public static function memoryUsage():Float;
+
+  @:objc.ios('
+  if (@available(iOS 12.0, *)) return (double)os_proc_available_memory();
+  return -1;
+  ')
+  @:objc.mac('return -1;')
+  public static function availableMemory():Float;
+
+  @:objc.ios('
+  if (@available(iOS 14.0, *)) return GCKeyboard.coalescedKeyboard != nil;
+  return false;
+  ')
+  @:objc.mac('return true;')
+  public static function hardwareKeyboard():Bool;
 
   @:objc('return (int)[NSProcessInfo processInfo].activeProcessorCount;')
   public static function processorCount():Int;

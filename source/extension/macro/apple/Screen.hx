@@ -8,6 +8,12 @@ typedef SafeAreaInsets =
   var right:Float;
 }
 
+typedef ScreenSize =
+{
+  var width:Float;
+  var height:Float;
+}
+
 @:build(extension.macro.ObjC.build())
 class Screen
 {
@@ -40,6 +46,49 @@ class Screen
   return [NSScreen mainScreen].backingScaleFactor;
   ')
   public static function scale():Float;
+
+  @:objc.ios('return [UIScreen mainScreen].nativeScale;')
+  @:objc.mac('
+  NSWindow *window = em_key_window();
+  if (window != nil) return window.backingScaleFactor;
+  return [NSScreen mainScreen].backingScaleFactor;
+  ')
+  public static function nativeScale():Float;
+
+  public static function size():ScreenSize
+  {
+    return {width: nativeSize(0), height: nativeSize(1)};
+  }
+
+  public static function sizePixels():ScreenSize
+  {
+    final factor:Float = nativeScale();
+    return {width: Math.ffloor(nativeSize(0) * factor), height: Math.ffloor(nativeSize(1) * factor)};
+  }
+
+  public static function safeAreaNativePixels():SafeAreaInsets
+  {
+    final insets:SafeAreaInsets = safeArea();
+    final factor:Float = nativeScale();
+    return {
+      top: insets.top * factor,
+      left: insets.left * factor,
+      bottom: insets.bottom * factor,
+      right: insets.right * factor
+    };
+  }
+
+  @:objc.ios('
+  UIWindow *window = em_key_window();
+  CGSize size = window != nil && window.rootViewController != nil ? window.rootViewController.view.bounds.size : [UIScreen mainScreen].bounds.size;
+  return axis == 0 ? size.width : size.height;
+  ')
+  @:objc.mac('
+  NSWindow *window = em_key_window();
+  NSSize size = window != nil ? window.contentView.bounds.size : [NSScreen mainScreen].frame.size;
+  return axis == 0 ? size.width : size.height;
+  ')
+  static function nativeSize(axis:Int):Float;
 
   @:objc.ios('
   if (@available(iOS 10.3, *)) return (int)[UIScreen mainScreen].maximumFramesPerSecond;
