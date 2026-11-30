@@ -4,8 +4,8 @@
 	"license": "MIT",
 	"tags": ["macro", "objective-c", "ios", "macos", "apple", "native", "extension", "lime", "cpp"],
 	"description": "Haxe macros that turn inline Objective-C into native iOS and macOS game features for Haxe/Lime.",
-	"version": "1.0.0",
-	"releasenote": "Objective-C build macro, native event queue and Apple modules.",
+	"version": "1.1.0",
+	"releasenote": "Callbacks, JSON types, main thread functions, Paths and more Device and Screen info.",
 	"classPath": "source",
 	"contributors": ["Brenninho123"],
 	"dependencies": {}

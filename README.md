@@ -42,12 +42,15 @@ class Controllers
 | `@:objc.import(header, ...)` | class | Extra `#import` lines for the generated file |
 | `@:objc.code(code)` | class | Shared Objective-C helpers placed before the functions |
 | `@:objc.framework(name, ...)` | class | Frameworks linked on macOS (add a Lime `<dependency>` for iOS) |
+| `@:objc.main` | function | Runs a `Void` body on the main thread |
 
 Rules:
 
 - Functions must be `static` and have explicit types.
-- Supported types are `Int`, `Float`, `Bool`, `String` and `Void`.
+- Supported types are `Int`, `Float`, `Bool`, `String`, `Void`, `Array<T>`, `Dynamic`, anonymous structures, `String->Void` and `Void->Void`.
 - `String` arguments arrive as `NSString *` and `String` returns expect an `NSString *`.
+- `Array`, `Dynamic` and anonymous structures travel as JSON: arguments arrive as `id` (`NSArray` or `NSDictionary`) and returns take any JSON object.
+- `String->Void` and `Void->Void` arguments arrive as blocks (`void (^)(NSString *)` and `void (^)(void)`). Call them from any thread, once; the Haxe callback runs on the game thread.
 - Code is compiled as Objective-C++ with ARC.
 
 Helpers available inside every body (from `extension_macro.h`):
@@ -55,6 +58,24 @@ Helpers available inside every body (from `extension_macro.h`):
 - `em_emit_ns(name, payload)`: sends an event to Haxe from any thread.
 - `em_on_main(block)` and `em_async_main(block)`: run on the main thread.
 - `em_key_window()`, plus `em_top_controller()` on iOS.
+
+### Callbacks and JSON
+
+```haxe
+@:build(extension.macro.ObjC.build())
+class Picker
+{
+  @:objc.ios('
+  em_async_main(^{
+    onResult([UIPasteboard generalPasteboard].string ?: @"");
+  });
+  ')
+  public static function readLater(onResult:String->Void):Void;
+
+  @:objc('return @{@"files": files, @"count": @(files.count)};')
+  public static function describe(files:Array<String>):Dynamic;
+}
+```
 
 ## Events
 
@@ -64,15 +85,16 @@ Native callbacks are queued and delivered on the game thread.
 extension.macro.Events.on('controller.connected', name -> trace(name));
 ```
 
-When Lime is present, the queue is polled automatically every frame. Otherwise, call `Events.poll()` yourself.
+When Lime is present, the queue is polled automatically every frame, even if you listen before the application exists. Otherwise, call `Events.poll()` yourself. `Events.onJson` parses JSON payloads for you.
 
 ## Built-in modules
 
 All modules are in `extension.macro.apple`:
 
 - `Haptics`: impact, notification, selection.
-- `Device`: model, system version, thermal state, low power mode, memory, battery.
-- `Screen`: safe area, scale, max refresh rate, brightness, keep awake.
+- `Device`: model, system version, thermal state, low power mode, memory, memory used by the game, available memory, hardware keyboard, battery.
+- `Screen`: safe area in points and pixels, scale, native scale, size in points and pixels, max refresh rate, brightness, keep awake.
+- `Paths`: documents, library, caches, application support, temporary and bundle folders, free space, exclude from backup.
 - `Clipboard`: get, set, hasText.
 - `Url`: open, reveal in Finder.
 - `Appearance`: dark mode, reduce motion, language.
