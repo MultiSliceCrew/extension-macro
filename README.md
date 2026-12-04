@@ -101,3 +101,18 @@ All modules are in `extension.macro.apple`:
 - `Window` (macOS only): fullscreen, title, dock badge, attention requests, minimum size, aspect ratio.
 - `Alert`: native alerts with button callbacks.
 - `Notifications`: permission, schedule, cancel.
+- `AudioSession` (iOS): output latency, buffer duration, sample rate, output route and devices, other audio playing, category, preferred buffer duration, route and interruption events.
+- `Controllers`: count, names, product category, battery, charging, haptics support, light color, connect and disconnect events.
+- `Share`: share sheet for text, links and files.
+
+```haxe
+AudioSession.setCategory(AMBIENT, true);
+AudioSession.watch();
+Events.on('audio.route', route -> trace(route + ' ' + AudioSession.outputLatency()));
+Events.on('audio.interruption', state -> trace(state));
+
+Controllers.watch();
+Events.on('controller.connected', name -> Controllers.setLight(0, 0xFF00FF));
+
+Share.file(screenshotPath, 'New high score!');
+```
