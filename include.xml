@@ -7,5 +7,6 @@
 		<dependency name="UserNotifications.framework" />
 		<dependency name="GameController.framework" />
 		<dependency name="AVFoundation.framework" />
+		<dependency name="Metal.framework" />
 	</section>
 </project>
