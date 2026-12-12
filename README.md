@@ -104,6 +104,7 @@ All modules are in `extension.macro.apple`:
 - `AudioSession` (iOS): output latency, buffer duration, sample rate, output route and devices, other audio playing, category, preferred buffer duration, route and interruption events.
 - `Controllers`: count, names, product category, battery, charging, haptics support, light color, connect and disconnect events.
 - `Share`: share sheet for text, links and files.
+- `Hardware`: chip name (from `machdep.cpu.brand_string` on Mac and the model identifier on iPhone and iPad), cores with the performance and efficiency split, CPU used by the game, thread count, Metal GPU name, Apple GPU family, unified memory, GPU memory budget and Metal allocations, and on macOS how busy the GPU is.
 
 ```haxe
 AudioSession.setCategory(AMBIENT, true);
@@ -115,4 +116,7 @@ Controllers.watch();
 Events.on('controller.connected', name -> Controllers.setLight(0, 0xFF00FF));
 
 Share.file(screenshotPath, 'New high score!');
+
+trace(Hardware.chipName() + ', ' + Hardware.coresLabel());
+trace('CPU ' + Math.round(Hardware.cpuUsage()) + '% | GPU ' + Hardware.gpuName() + ' ' + Hardware.gpuUtilization() + '%');
 ```
