@@ -14,6 +14,16 @@ typedef ScreenSize =
   var height:Float;
 }
 
+typedef ScreenInfo =
+{
+  var name:String;
+  var width:Float;
+  var height:Float;
+  var scale:Float;
+  var refreshRate:Int;
+  var main:Bool;
+}
+
 @:build(extension.macro.ObjC.build())
 class Screen
 {
@@ -166,4 +176,63 @@ class Screen
   return 0;
   ')
   static function nativeSafeArea(side:Int):Float;
+
+  @:objc.ios('
+  UIScreen *screen = [UIScreen mainScreen];
+  int refresh = 60;
+  if (@available(iOS 10.3, *)) refresh = (int)screen.maximumFramesPerSecond;
+  return @[@{@"name": [UIDevice currentDevice].localizedModel ?: @"", @"width": @(screen.bounds.size.width), @"height": @(screen.bounds.size.height), @"scale": @(screen.scale), @"refreshRate": @(refresh), @"main": @YES}];
+  ')
+  @:objc.mac('
+  NSMutableArray *list = [NSMutableArray array];
+  NSScreen *current = em_key_window().screen ?: [NSScreen mainScreen];
+  for (NSScreen *screen in [NSScreen screens])
+  {
+    NSString *name = @"";
+    int refresh = 60;
+    if (@available(macOS 10.15, *)) name = screen.localizedName ?: @"";
+    if (@available(macOS 12.0, *)) refresh = (int)screen.maximumFramesPerSecond;
+    [list addObject:@{@"name": name, @"width": @(screen.frame.size.width), @"height": @(screen.frame.size.height), @"scale": @(screen.backingScaleFactor), @"refreshRate": @(refresh), @"main": @(screen == current)}];
+  }
+  return list;
+  ')
+  public static function screens():Array<ScreenInfo>;
+
+  @:objc.ios('
+  if (@available(iOS 16.0, *)) return [UIScreen mainScreen].potentialEDRHeadroom;
+  return 1;
+  ')
+  @:objc.mac('
+  NSScreen *screen = em_key_window().screen ?: [NSScreen mainScreen];
+  if (@available(macOS 10.15, *)) return screen.maximumPotentialExtendedDynamicRangeColorComponentValue;
+  return 1;
+  ')
+  public static function brightnessHeadroom():Float
+  {
+    return 1;
+  }
+
+  @:objc.available('iOS 11.0')
+  @:objc.ios('return [UIScreen mainScreen].captured;')
+  public static function isCaptured():Bool;
+
+  @:objc('
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+#if TARGET_OS_IPHONE
+    if (@available(iOS 11.0, *))
+    {
+      [center addObserverForName:UIScreenCapturedDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        em_emit_ns(@"screen.captured", [UIScreen mainScreen].captured ? @"1" : @"0");
+      }];
+    }
+#else
+    [center addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+      em_emit_ns(@"screen.change", @"");
+    }];
+#endif
+  });
+  ')
+  public static function watch():Void;
 }

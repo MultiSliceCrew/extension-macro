@@ -7,6 +7,31 @@ package extension.macro.apple;
 #endif
 ')
 @:objc.framework('GameController')
+@:objc.framework.mac('IOKit')
+@:objc.code('#if TARGET_OS_OSX
+#import <IOKit/ps/IOPowerSources.h>
+#import <IOKit/ps/IOPSKeys.h>
+
+static NSDictionary *em_device_battery(void)
+{
+  CFTypeRef info = IOPSCopyPowerSourcesInfo();
+  if (info == NULL) return nil;
+  NSDictionary *result = nil;
+  CFArrayRef sources = IOPSCopyPowerSourcesList(info);
+  if (sources != NULL)
+  {
+    for (CFIndex i = 0; i < CFArrayGetCount(sources) && result == nil; i++)
+    {
+      NSDictionary *source = (__bridge NSDictionary *)IOPSGetPowerSourceDescription(info, CFArrayGetValueAtIndex(sources, i));
+      if ([source[@kIOPSTypeKey] isEqual:@kIOPSInternalBatteryType]) result = [source copy];
+    }
+    CFRelease(sources);
+  }
+  CFRelease(info);
+  return result;
+}
+#endif
+')
 @:objc.code('
 static NSString *em_device_sysctl(const char *key)
 {
@@ -70,7 +95,7 @@ class Device
   public static function memoryUsage():Float;
 
   @:objc.ios('
-  if (@available(iOS 12.0, *)) return (double)os_proc_available_memory();
+  if (@available(iOS 13.0, *)) return (double)os_proc_available_memory();
   return -1;
   ')
   @:objc.mac('return -1;')
@@ -103,13 +128,21 @@ class Device
   device.batteryMonitoringEnabled = YES;
   return device.batteryLevel;
   ')
-  @:objc.mac('return -1;')
+  @:objc.mac('
+  NSDictionary *battery = em_device_battery();
+  double capacity = [battery[@kIOPSMaxCapacityKey] doubleValue];
+  return capacity <= 0 ? -1 : [battery[@kIOPSCurrentCapacityKey] doubleValue] / capacity;
+  ')
   public static function batteryLevel():Float;
 
   @:objc.ios('
   UIDevice *device = [UIDevice currentDevice];
   device.batteryMonitoringEnabled = YES;
   return device.batteryState == UIDeviceBatteryStateCharging || device.batteryState == UIDeviceBatteryStateFull;
+  ')
+  @:objc.mac('
+  NSDictionary *battery = em_device_battery();
+  return battery != nil && [battery[@kIOPSPowerSourceStateKey] isEqual:@kIOPSACPowerValue];
   ')
   public static function isCharging():Bool;
 }

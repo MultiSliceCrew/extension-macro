@@ -17,10 +17,17 @@ extern "C" {
 
 void em_emit(const char *name, const char *payload);
 char *em_poll(void);
+int em_pending(void);
+void em_object_release(int handle);
+char *em_object_describe(int handle);
+int em_object_count(void);
 
 #ifdef __cplusplus
 }
 #endif
+
+id em_object(int handle);
+int em_object_keep(id value);
 
 static inline char *em_cstr(NSString *value)
 {
@@ -38,7 +45,8 @@ static inline id em_json_parse(const char *value)
 {
   if (value == NULL || value[0] == 0) return nil;
   NSData *data = [NSData dataWithBytes:value length:strlen(value)];
-  return [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil];
+  id result = [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil];
+  return result == [NSNull null] ? nil : result;
 }
 
 static inline char *em_json_string(id value)
@@ -58,6 +66,33 @@ static inline char *em_json_string(id value)
   return em_cstr([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]);
 }
 
+static inline NSString *em_json_ns(id value)
+{
+  char *text = em_json_string(value);
+  if (text == NULL) return @"";
+  NSString *result = [NSString stringWithUTF8String:text];
+  free(text);
+  return result ?: @"";
+}
+
+static inline char *em_bytes(NSData *value)
+{
+  if (value == nil || value.length > (NSUInteger)0x7ffffff0) return NULL;
+  int length = (int)value.length;
+  char *result = (char *)malloc((size_t)length + 8);
+  if (result == NULL) return NULL;
+  memset(result, 0, 8);
+  memcpy(result, &length, sizeof(length));
+  if (length > 0) memcpy(result + 8, value.bytes, (size_t)length);
+  return result;
+}
+
+static inline void em_report_exception(NSString *place, NSException *error)
+{
+  NSLog(@"%@: %@ (%@)", place, error.name, error.reason);
+  em_emit_ns(@"macro.error", em_json_ns(@{@"place": place ?: @"", @"name": error.name ?: @"", @"reason": error.reason ?: @""}));
+}
+
 static inline void em_on_main(void (^block)(void))
 {
   if ([NSThread isMainThread]) block();
@@ -67,6 +102,16 @@ static inline void em_on_main(void (^block)(void))
 static inline void em_async_main(void (^block)(void))
 {
   dispatch_async(dispatch_get_main_queue(), block);
+}
+
+static inline void em_background(void (^block)(void))
+{
+  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0), ^{
+    @autoreleasepool
+    {
+      block();
+    }
+  });
 }
 
 #if TARGET_OS_IPHONE

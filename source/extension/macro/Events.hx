@@ -70,6 +70,31 @@ class Events
     return callback(_ -> listener());
   }
 
+  public static function callbackInt(listener:Null<Int->Void>):String
+  {
+    if (listener == null) return '';
+    return callback(function(payload:String):Void
+    {
+      final value:Null<Int> = Std.parseInt(payload);
+      listener(value == null ? 0 : value);
+    });
+  }
+
+  public static function callbackFloat(listener:Null<Float->Void>):String
+  {
+    return listener == null ? '' : callback(payload -> listener(Std.parseFloat(payload)));
+  }
+
+  public static function callbackBool(listener:Null<Bool->Void>):String
+  {
+    return listener == null ? '' : callback(payload -> listener(payload == '1'));
+  }
+
+  public static function callbackJson(listener:Null<Dynamic->Void>):String
+  {
+    return listener == null ? '' : callback(payload -> listener(parse(payload)));
+  }
+
   public static function dispatch(name:String, payload:String):Void
   {
     final list:Null<Array<String->Void>> = listeners.get(name);
@@ -80,13 +105,14 @@ class Events
   public static function poll():Void
   {
     if (!Platform.isApple) return;
-    var raw:Null<String> = extension.macro.internal.Native.poll();
-    while (raw != null)
+    var left:Int = extension.macro.internal.Native.pending();
+    while (left-- > 0)
     {
+      final raw:Null<String> = extension.macro.internal.Native.poll();
+      if (raw == null) return;
       final split:Int = raw.indexOf('\x1F');
       if (split < 0) dispatch(raw, '');
       else dispatch(raw.substr(0, split), raw.substr(split + 1));
-      raw = extension.macro.internal.Native.poll();
     }
   }
 

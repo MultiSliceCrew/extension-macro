@@ -1,0 +1,29 @@
+name: Check
+
+on:
+  push:
+    paths: ['source/**', 'project/**', 'test/**', '.github/workflows/check.yml']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apple:
+    name: macOS and iOS
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+
+      - name: Install hxcpp
+        run: haxelib git hxcpp https://github.com/MultiSliceCrew/hxcpp funkin --quiet --always
+
+      - name: Compile every module
+        run: bash test/check.sh

@@ -6,7 +6,8 @@ package extension.macro.apple;
  */
 @:build(extension.macro.ObjC.build())
 @:objc.import('<sys/sysctl.h>', '<mach/mach.h>', '<Metal/Metal.h>')
-@:objc.framework('Metal', 'IOKit')
+@:objc.framework('Metal')
+@:objc.framework.mac('IOKit')
 @:objc.code('#if TARGET_OS_OSX
 #import <IOKit/IOKitLib.h>
 #endif
@@ -89,6 +90,7 @@ class Hardware
         case 15: 'A16 Bionic';
         case 16: 'A17 Pro';
         case 17: minor <= 2 ? 'A18 Pro' : 'A18';
+        case 18: minor <= 2 || minor == 4 ? 'A19 Pro' : 'A19';
         default: null;
       };
     }
@@ -101,7 +103,9 @@ class Hardware
       case 12: 'A13 Bionic';
       case 13: minor <= 2 || minor >= 18 ? 'A14 Bionic' : 'M1';
       case 14: minor <= 2 ? 'A15 Bionic' : 'M2';
+      case 15: minor <= 6 ? 'M3' : 'A16';
       case 16: minor <= 2 ? 'A17 Pro' : 'M4';
+      case 17: 'M5';
       default: null;
     };
   }
